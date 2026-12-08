@@ -5,7 +5,7 @@ namespace RacingGame.Controller;
 
 /// <summary>
 /// Per-level state: track load result, lock and best time. Only <see cref="LevelProgression"/>
-/// changes lock/best time. Placeholder for the model's Level.
+/// changes lock/best time, copying them from the model's progress.
 /// </summary>
 internal sealed class LevelSlot
 {

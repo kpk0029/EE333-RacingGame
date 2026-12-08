@@ -6,7 +6,7 @@ namespace RacingGame.Controller.Loop;
 /// <remarks>
 /// Implementations:
 /// <list type="bullet">
-/// <item>WinFormsTimerTickSource, in the view project, wrapping the UI-thread timer.</item>
+/// <item>WinFormsTimerTickSource, in RacingGame.Controller.WinForms, wrapping the UI-thread timer.</item>
 /// <item>StopwatchTickSource, in the console harness, for its real-clock run. It ticks on a background thread.</item>
 /// <item>ManualTickSource, in the tests, where the test decides how much time passes.</item>
 /// </list>

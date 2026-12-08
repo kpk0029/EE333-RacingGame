@@ -1,3 +1,5 @@
+using RacingGame.Model;
+
 namespace RacingGame.Controller;
 
 /// <summary>Data for <see cref="IGameController.StateChanged"/>.</summary>

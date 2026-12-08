@@ -1,8 +1,8 @@
-namespace RacingGame.Controller;
+namespace RacingGame.Model;
 
 /// <summary>
 /// Everything that can move the game from one <see cref="GameState"/> to another.
-/// Used by <see cref="GameStateMachine"/>; the view never needs it.
+/// Used by <see cref="GameStateMachine"/>.
 /// </summary>
 public enum GameTrigger
 {
@@ -15,7 +15,10 @@ public enum GameTrigger
     /// <summary>The 3-2-1 reached zero.</summary>
     CountdownFinished,
 
+    /// <summary>The player paused the race.</summary>
     Pause,
+
+    /// <summary>The player resumed the race.</summary>
     Resume,
 
     /// <summary>The player asked to run the loaded level again from the start line.</summary>

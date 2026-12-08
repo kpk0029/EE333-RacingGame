@@ -13,13 +13,14 @@ namespace RacingGame.Controller.Persistence;
 /// <list type="number">
 /// <item>File exists, isn't too big, is valid JSON.</item>
 /// <item>Required fields present: cell size &gt; 0, laps &gt;= 1, time limit &gt; 0.</item>
-/// <item>Grid is rectangular with legal characters only.</item>
+/// <item>Grid is rectangular with legal characters only, and not too large to measure in pixels.</item>
 /// <item>One straight start/finish line; start cell in bounds and not a wall.</item>
 /// <item>Checkpoints numbered 1..n, each a straight line.</item>
 /// <item>Finish line and checkpoints reachable from the start.</item>
 /// <item>Finish line and checkpoints span the road (can't drive around them).</item>
 /// <item>No tunneling: max distance per step &lt; one cell.</item>
 /// <item>Missing background image is only a warning.</item>
+/// <item>The car fits at the start without touching a wall.</item>
 /// </list>
 /// Stateless.
 /// </remarks>
@@ -63,7 +64,7 @@ public sealed class TrackLoader
     private readonly TrackLoaderOptions _options;
 
     /// <summary>Creates a loader.</summary>
-    /// <param name="options">Top speed, step length, max file size. Null for defaults.</param>
+    /// <param name="options">Car top speed and radius, step length, max file size. Null for defaults.</param>
     /// <exception cref="ArgumentOutOfRangeException">An option isn't positive and finite.</exception>
     public TrackLoader(TrackLoaderOptions? options = null)
     {
@@ -80,6 +81,12 @@ public sealed class TrackLoader
         {
             throw new ArgumentOutOfRangeException(
                 nameof(options), _options.MaxCarSpeed, "MaxCarSpeed must be a finite number above 0.");
+        }
+
+        if (!(double.IsFinite(_options.CarRadius) && _options.CarRadius > 0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), _options.CarRadius, "CarRadius must be a finite number above 0.");
         }
 
         if (!(double.IsFinite(_options.StepSeconds) && _options.StepSeconds > 0))
@@ -209,6 +216,7 @@ public sealed class TrackLoader
         string[] grid = RequireGrid(fields, fileName);
 
         CheckGridShape(grid, fileName);
+        CheckTrackSize(grid, cellSize, fileName);
         var startCell = new GridPosition(startCol, startRow);
         List<GridPosition> startLine = FindStartLine(grid, fileName);
         CheckStartCell(grid, startCell, fileName);
@@ -218,26 +226,59 @@ public sealed class TrackLoader
         CheckNoTunneling(cellSize, fileName);
 
         // Missing image is just a warning; the view falls back to drawing the grid.
-        if (background is not null && baseDirectory is not null
-            && !File.Exists(Path.Combine(baseDirectory, ToPlatformPath(background))))
+        string? backgroundPath = null;
+        if (background is not null && baseDirectory is not null)
         {
-            warnings.Add($"Background image \"{background}\" was not found. The track will be drawn from its grid.");
-            background = null;
+            backgroundPath = Path.Combine(baseDirectory, ToPlatformPath(background));
+            if (!File.Exists(backgroundPath))
+            {
+                warnings.Add($"Background image \"{background}\" was not found. The track will be drawn from its grid.");
+                background = null;
+                backgroundPath = null;
+            }
         }
 
-        var track = new TrackDefinition(
-            name,
-            cellSize,
-            laps,
-            timeLimitSeconds,
-            crashRule,
-            background,
-            startCell,
-            startHeading,
-            grid,
-            startLine.AsReadOnly(),
-            checkpoints);
+        TrackDefinition track;
+        try
+        {
+            track = new TrackDefinition(
+                name,
+                cellSize,
+                laps,
+                timeLimitSeconds,
+                crashRule,
+                background,
+                backgroundPath,
+                startCell,
+                startHeading,
+                grid,
+                startLine.AsReadOnly(),
+                checkpoints);
+        }
+        catch (ArgumentException ex)
+        {
+            // The checks above cover everything the model's track asks for today. This is
+            // for a rule added to the model later: the level is refused, the game still opens.
+            throw new TrackValidationException(
+                fileName, FileField, "The race model cannot use this track. " + ex.Message, ex);
+        }
+
+        CheckCarFitsAtStart(track, fileName);
         return new TrackLoadResult(track, warnings.AsReadOnly());
+    }
+
+    /// <summary>Check 3, second part: the whole track's size in pixels is still an ordinary number.</summary>
+    private static void CheckTrackSize(string[] grid, double cellSize, string fileName)
+    {
+        double width = grid[0].Length * cellSize;
+        double height = grid.Length * cellSize;
+        if (!double.IsFinite(width) || !double.IsFinite(height))
+        {
+            throw new TrackValidationException(
+                fileName,
+                CellSizeField,
+                $"Is too large for a grid of {grid[0].Length} by {grid.Length} cells (found {JsonText.Format(cellSize)}).");
+        }
     }
 
     /// <summary>Check 3: rows are equal length and characters are legal.</summary>
@@ -564,6 +605,23 @@ public sealed class TrackLoader
                 CellSizeField,
                 $"Must be greater than {JsonText.Format(stepDistance)}, the distance the car covers in one step at top speed, "
                 + $"or the car could pass through a wall (found {JsonText.Format(cellSize)}).");
+        }
+    }
+
+    /// <summary>
+    /// Check 10: the car, a circle in the middle of the start cell, touches no wall. The
+    /// model's race refuses to start otherwise.
+    /// </summary>
+    private void CheckCarFitsAtStart(TrackDefinition track, string fileName)
+    {
+        if (track.ModelTrack.CircleHitsWall(track.StartX, track.StartY, _options.CarRadius))
+        {
+            throw new TrackValidationException(
+                fileName,
+                StartField,
+                $"The car does not fit in the start cell {track.StartCell} without touching a wall. "
+                + $"It needs {JsonText.Format(_options.CarRadius)} pixels of road on every side of the cell's centre "
+                + $"(the cells are {JsonText.Format(track.CellSize)} pixels).");
         }
     }
 

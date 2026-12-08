@@ -1,10 +1,11 @@
 using RacingGame.Controller.Input;
+using RacingGame.Model;
 
 namespace RacingGame.Controller;
 
 /// <summary>
 /// What the view codes against. The view calls these and redraws on events; it never
-/// touches the model directly.
+/// changes the model itself.
 /// </summary>
 /// <remarks>
 /// <para>Calls that aren't valid in the current state are ignored (no change, no event).</para>
@@ -80,15 +81,21 @@ public interface IGameController : IDisposable
     /// <summary>Raised when <see cref="State"/> changes.</summary>
     event EventHandler<GameStateChangedEventArgs>? StateChanged;
 
-    /// <summary>New <see cref="RaceSnapshot"/> on level start/restart and every tick while running.</summary>
+    /// <summary>
+    /// New <see cref="RaceSnapshot"/> on level start/restart and every tick while running.
+    /// It holds everything a frame needs, the track included (<see cref="RaceSnapshot.Track"/>).
+    /// </summary>
     event EventHandler<RaceFrameEventArgs>? FrameReady;
 
     /// <summary>Raised on every lap, including the last.</summary>
     event EventHandler<LapCompletedEventArgs>? LapCompleted;
 
     /// <summary>
-    /// Raised on any wall hit. If <see cref="WallHitEventArgs.RestartRequired"/> is true the
-    /// state is now Crashed. Show the crash screen off StateChanged, not this.
+    /// Raised when the car runs into a wall. If <see cref="WallHitEventArgs.RestartRequired"/>
+    /// is true the state is now Crashed. Show the crash screen off StateChanged, not this.
+    /// On a level where the car only stops, it is raised once per contact: a car that stays
+    /// pressed against the wall raises nothing more until it has been clear of the walls
+    /// for <see cref="GameController.WallContactGapSeconds"/> and hits one again.
     /// </summary>
     event EventHandler<WallHitEventArgs>? WallHit;
 

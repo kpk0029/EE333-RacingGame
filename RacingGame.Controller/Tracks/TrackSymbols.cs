@@ -1,3 +1,5 @@
+using RacingGame.Model;
+
 namespace RacingGame.Controller.Tracks;
 
 /// <summary>The characters a track grid is drawn with.</summary>
@@ -33,6 +35,7 @@ internal static class TrackSymbols
         }
     }
 
+    /// <summary>What a grid character means to the model. A character that is none of the others counts as wall.</summary>
     public static TrackCell Classify(char symbol)
     {
         if (symbol == Road)
@@ -42,7 +45,7 @@ internal static class TrackSymbols
 
         if (symbol == StartLine)
         {
-            return TrackCell.StartLine;
+            return TrackCell.Finish;
         }
 
         if (IsCheckpoint(symbol))

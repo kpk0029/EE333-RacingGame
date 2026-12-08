@@ -1,5 +1,7 @@
 using RacingGame.Controller.Input;
 using RacingGame.Controller.Loop;
+using RacingGame.Controller.Tracks;
+using RacingGame.Model;
 
 namespace RacingGame.Controller;
 
@@ -8,15 +10,23 @@ namespace RacingGame.Controller;
 /// runs the fixed-step loop and reports back through events.
 /// </summary>
 /// <remarks>
-/// Handles state flow, the clock and the event queue. Levels/progress live in
+/// Handles state flow, the countdown and the event queue. Levels/progress live in
 /// <see cref="LevelProgression"/>, per-attempt state in <see cref="RaceAttempt"/>.
-/// Car movement, walls and laps come in M5 via <see cref="ReportWallHit"/> and
-/// <see cref="ReportLapCompleted"/>. Not thread-safe.
+/// Car movement, walls, laps and the time limit are the model's: every race step goes to
+/// its <see cref="Race"/>, and <see cref="ApplyStepResult"/> turns what the step reports
+/// into events and state changes. Not thread-safe.
 /// </remarks>
 public sealed class GameController : IGameController
 {
     /// <summary>Number of levels. Level n loads from <c>level{n}.json</c>.</summary>
     public const int LevelCount = 5;
+
+    /// <summary>
+    /// How long the car must stay clear of the walls before its next hit is a new contact and
+    /// raises <see cref="WallHit"/> again. A car pushed against a wall hits it on every step,
+    /// and one that has just hit creeps back into it within a few steps.
+    /// </summary>
+    public const double WallContactGapSeconds = 0.5;
 
     private readonly GameStateMachine _machine = new GameStateMachine();
     private readonly ITickSource _tickSource;
@@ -24,7 +34,9 @@ public sealed class GameController : IGameController
     private readonly KeyboardInputSource _keyboard;
     private readonly IInputSource _inputSource;
     private readonly LevelProgression _progression;
+    private readonly CarSettings _car;
     private readonly long _countdownSteps;
+    private readonly long _wallContactGapSteps;
 
     // Events are queued during a change and raised in order once state is consistent.
     // Handlers can call back in (e.g. RestartLevel from WallHit); those events go to the
@@ -73,16 +85,28 @@ public sealed class GameController : IGameController
                 "The progress file must be named, or null to keep progress in memory only.", nameof(options));
         }
 
+        if (options.Car is null)
+        {
+            throw new ArgumentException("The car settings must be given.", nameof(options));
+        }
+
+        // Throws ArgumentOutOfRangeException for a value the physics cannot use.
+        options.Car.Validate();
+        _car = options.Car;
+
         _loop = new GameLoop(Step);
         _loop.FrameCompleted += (_, _) => QueueFrame();
         _countdownSteps = _loop.StepsToCover(countdown);
+        _wallContactGapSteps = _loop.StepsToCover(WallContactGapSeconds);
 
         _keyboard = new KeyboardInputSource(options.Bindings);
 
         // TODO: add serial joystick as a second source.
         _inputSource = new CompositeInputSource(_keyboard);
 
-        _progression = new LevelProgression(options.TracksFolder, LevelCount, _loop.StepSeconds, options.ProgressFile);
+        _progression = new LevelProgression(
+            options.TracksFolder, LevelCount, _loop.StepSeconds, options.ProgressFile, _car);
+        RaceRulesFactory = CreateModelRace;
 
         _tickSource = tickSource;
         _tickSource.Tick += OnTick;
@@ -116,10 +140,10 @@ public sealed class GameController : IGameController
     }
 
     /// <summary>
-    /// Test hook for race rules until M5. Called once per race step, after the clock
-    /// advances and the time limit is checked.
+    /// Makes the race rules for one attempt at a track. The game uses the model's
+    /// <see cref="Race"/>; the controller tests swap in scripted rules.
     /// </summary>
-    internal Action? RaceRulesStandIn { get; set; }
+    internal Func<Track, IRaceRules> RaceRulesFactory { get; set; }
 
     // Only valid when a level is loaded.
     private RaceAttempt Attempt
@@ -311,17 +335,63 @@ public sealed class GameController : IGameController
         _keyboard.ReleaseAll();
     }
 
-    /// <summary>Car hit a wall. Raises <see cref="WallHit"/>. Ignored unless racing.</summary>
-    /// <param name="restartRequired">True if the crash ends the attempt (goes to Crashed).</param>
-    internal void ReportWallHit(bool restartRequired)
+    /// <summary>
+    /// Acts on what the race rules reported for one step: raises <see cref="WallHit"/> and
+    /// <see cref="LapCompleted"/>, and ends the race on a crash, the last lap or the time
+    /// limit. Ignored unless racing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A lap was reported with no race time on the clock.</exception>
+    internal void ApplyStepResult(RaceStepResult result)
     {
-        if (_disposed || State != GameState.Racing)
+        if (_disposed || State != GameState.Racing || _attempt is null)
         {
             return;
         }
 
-        RaceSnapshot atImpact = CreateSnapshot();
-        var args = new WallHitEventArgs(atImpact.CarX, atImpact.CarY, restartRequired);
+        RaceAttempt attempt = _attempt;
+        if (result.LapCompleted && !(result.TotalSeconds > 0.0))
+        {
+            // A zero-time lap is a rules bug and would save a best time of 0.
+            throw new InvalidOperationException("A lap cannot be completed before the race has run a step.");
+        }
+
+        if (result.TimeExpired)
+        {
+            Apply(GameTrigger.TimeExpired);
+        }
+        else
+        {
+            if (result.WallHit)
+            {
+                // A car held against a wall hits it again on every step. The view hears of
+                // the contact once, when it begins (and always of a hit that ends the attempt).
+                bool newContact = attempt.StepsSinceWallHit is null
+                    || attempt.StepsSinceWallHit >= _wallContactGapSteps;
+                attempt.StepsSinceWallHit = 0;
+                if (newContact || result.CrashEndedAttempt)
+                {
+                    ReportWallHit(result);
+                }
+            }
+            else if (attempt.StepsSinceWallHit is not null)
+            {
+                attempt.StepsSinceWallHit++;
+            }
+
+            // A crash that ended the attempt leaves Racing, and then no lap counts.
+            if (result.LapCompleted && State == GameState.Racing)
+            {
+                ReportLapCompleted(attempt.Level, result);
+            }
+        }
+
+        DeliverEvents();
+    }
+
+    /// <summary>Car hit a wall. Raises <see cref="WallHit"/>; goes to Crashed if the hit ended the attempt.</summary>
+    private void ReportWallHit(RaceStepResult result)
+    {
+        var args = new WallHitEventArgs(result.HitX, result.HitY, result.CrashEndedAttempt);
         _pendingEvents.Enqueue(() =>
         {
             EventHandler<WallHitEventArgs>? handler = WallHit;
@@ -331,42 +401,19 @@ public sealed class GameController : IGameController
             }
         });
 
-        if (restartRequired)
+        if (result.CrashEndedAttempt)
         {
             Apply(GameTrigger.Crash);
         }
-
-        DeliverEvents();
     }
 
     /// <summary>
     /// Valid lap completed. Raises <see cref="LapCompleted"/> and finishes the race on the
-    /// last lap. Ignored unless racing.
+    /// last lap.
     /// </summary>
-    /// <exception cref="InvalidOperationException">No race step has run yet.</exception>
-    internal void ReportLapCompleted()
+    private void ReportLapCompleted(LevelSlot level, RaceStepResult result)
     {
-        if (_disposed || State != GameState.Racing || _attempt is null)
-        {
-            return;
-        }
-
-        RaceAttempt attempt = _attempt;
-        if (attempt.RaceSteps == 0)
-        {
-            // A zero-time lap is a rules bug and would save a best time of 0.
-            throw new InvalidOperationException("A lap cannot be completed before the race has run a step.");
-        }
-
-        LevelSlot level = attempt.Level;
-        double stepSeconds = _loop.StepSeconds;
-
-        attempt.LapsCompleted++;
-        double totalSeconds = attempt.RaceSteps * stepSeconds;
-        double lapSeconds = (attempt.RaceSteps - attempt.RaceStepsAtLapStart) * stepSeconds;
-        attempt.RaceStepsAtLapStart = attempt.RaceSteps;
-
-        var args = new LapCompletedEventArgs(attempt.LapsCompleted, level.Laps, lapSeconds, totalSeconds);
+        var args = new LapCompletedEventArgs(result.LapNumber, level.Laps, result.LapSeconds, result.TotalSeconds);
         _pendingEvents.Enqueue(() =>
         {
             EventHandler<LapCompletedEventArgs>? handler = LapCompleted;
@@ -376,14 +423,12 @@ public sealed class GameController : IGameController
             }
         });
 
-        if (attempt.LapsCompleted >= level.Laps)
+        if (result.RaceFinished)
         {
             // Save failure is just a warning, raised before the switch to Finished.
-            QueueProgressWarning(_progression.RecordFinish(level, totalSeconds));
+            QueueProgressWarning(_progression.RecordFinish(level, result.TotalSeconds));
             Apply(GameTrigger.FinishRace);
         }
-
-        DeliverEvents();
     }
 
     /// <summary>Fires a trigger and runs the entry logic for the new state.</summary>
@@ -422,11 +467,14 @@ public sealed class GameController : IGameController
     /// <summary>Loads a level at the start line. Used for start and restart.</summary>
     private void BeginLevel(LevelSlot level, GameTrigger trigger)
     {
+        // Fresh attempt: new race rules (car on the start line, clock and laps at zero),
+        // and input and steering reset. The rules are made first, so that if they cannot
+        // be, the state has not moved and the level before is still loaded.
+        IRaceRules rules = RaceRulesFactory(RequireTrack(level).ModelTrack);
+
         GameState previous = State;
         _machine.TryFire(trigger);
-
-        // Fresh attempt: reset clock, laps, input and steering.
-        _attempt = new RaceAttempt(level, _countdownSteps, _loop.WholeStepsWithin(level.TimeLimitSeconds));
+        _attempt = new RaceAttempt(level, _countdownSteps, rules);
 
         if (_attempt.CountdownStepsLeft == 0)
         {
@@ -443,6 +491,12 @@ public sealed class GameController : IGameController
 
     private void OnTick(object? sender, TickEventArgs e)
     {
+        // A tick already on its way to us when Dispose ran still arrives.
+        if (_disposed)
+        {
+            return;
+        }
+
         if (State != GameState.Countdown && State != GameState.Racing)
         {
             return;
@@ -511,21 +565,27 @@ public sealed class GameController : IGameController
         ControlInput raw = _inputSource.Poll();
         attempt.Input = raw.WithSteer(attempt.Steering.Step(raw.Steer, stepSeconds));
 
-        attempt.RaceSteps++;
+        // The model moves the clock and the car and judges walls, laps and the time limit.
+        // It reports what happened and the controller raises the events.
+        var controls = new CarControls(attempt.Input.Steer, attempt.Input.Throttle, attempt.Input.Brake);
+        ApplyStepResult(attempt.Rules.Step(controls));
+    }
 
-        // Check the time limit before the rules so no lap can finish past it.
-        if (attempt.RaceSteps > attempt.TimeLimitSteps)
+    /// <summary>The game's own race rules: the model's <see cref="Race"/> for this track and car.</summary>
+    private IRaceRules CreateModelRace(Track track)
+    {
+        return new ModelRaceRules(new Race(track, _car, _loop.StepSeconds));
+    }
+
+    // Only levels whose track loaded can be started.
+    private static TrackDefinition RequireTrack(LevelSlot level)
+    {
+        if (level.Track is null)
         {
-            Apply(GameTrigger.TimeExpired);
-            return;
+            throw new InvalidOperationException($"Level {level.Number} has no track.");
         }
 
-        // TODO (M5): physics, collision/crash, laps.
-        Action? raceRules = RaceRulesStandIn;
-        if (raceRules is not null)
-        {
-            raceRules();
-        }
+        return level.Track;
     }
 
     private void StartClock()
@@ -545,18 +605,22 @@ public sealed class GameController : IGameController
     {
         RaceAttempt attempt = Attempt;
         LevelSlot level = attempt.Level;
-        double stepSeconds = _loop.StepSeconds;
+        CarState car = attempt.Rules.Car;
 
-        // Car position/heading/speed stay 0 until M5.
         return new RaceSnapshot
         {
             State = State,
             LevelNumber = level.Number,
+            Track = RequireTrack(level),
+            CarX = car.X,
+            CarY = car.Y,
+            CarHeadingRadians = car.HeadingRadians,
+            CarSpeed = car.Speed,
             Input = attempt.Input,
-            ElapsedSeconds = attempt.RaceSteps * stepSeconds,
+            ElapsedSeconds = attempt.Rules.ElapsedSeconds,
             TimeLimitSeconds = level.TimeLimitSeconds,
-            CountdownSecondsRemaining = attempt.CountdownStepsLeft * stepSeconds,
-            CurrentLap = Math.Min(attempt.LapsCompleted + 1, level.Laps),
+            CountdownSecondsRemaining = attempt.CountdownStepsLeft * _loop.StepSeconds,
+            CurrentLap = attempt.Rules.CurrentLap,
             TotalLaps = level.Laps,
             BestTimeSeconds = attempt.BestTimeAtStart,
         };

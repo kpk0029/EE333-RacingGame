@@ -6,7 +6,8 @@ namespace RacingGame.Controller.Persistence;
 /// Saved progress: highest level earned and best times. Immutable.
 /// </summary>
 /// <remarks>
-/// Placeholder for the model's PlayerProgress.
+/// This is what the progress file holds. While the game runs, progress lives in the model's
+/// PlayerProgress; this class carries it to and from the file.
 /// </remarks>
 public sealed class SavedProgress
 {

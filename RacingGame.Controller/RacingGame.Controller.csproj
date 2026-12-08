@@ -7,13 +7,17 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Lets the tests reach the hooks the race rules will call (ReportWallHit, ReportLapCompleted). -->
+    <!-- Lets the tests plug in scripted race rules (RaceRulesFactory) and hand in step results (ApplyStepResult). -->
     <InternalsVisibleTo Include="RacingGame.Tests" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Track files travel with the controller: they are copied next to any program that references it. -->
     <None Update="Tracks\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RacingGame.Model\RacingGame.Model.csproj" />
   </ItemGroup>
 
 </Project>

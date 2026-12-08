@@ -1,7 +1,7 @@
-namespace RacingGame.Controller;
+namespace RacingGame.Model;
 
 /// <summary>
-/// Game screens/phases. The view switches on <see cref="IGameController.StateChanged"/>.
+/// Game screens/phases. The controller exposes this to the view.
 /// </summary>
 public enum GameState
 {

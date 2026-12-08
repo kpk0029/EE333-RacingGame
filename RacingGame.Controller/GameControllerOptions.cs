@@ -1,5 +1,6 @@
 using RacingGame.Controller.Input;
 using RacingGame.Controller.Persistence;
+using RacingGame.Model;
 
 namespace RacingGame.Controller;
 
@@ -33,4 +34,10 @@ public sealed record GameControllerOptions
     /// Null = memory only (nothing saved).
     /// </summary>
     public string? ProgressFile { get; init; } = ProgressRepository.DefaultFilePath;
+
+    /// <summary>
+    /// Car tuning handed to the model's race, and used to check each track fits the car.
+    /// Defaults to the model's <see cref="CarSettings.Default"/>.
+    /// </summary>
+    public CarSettings Car { get; init; } = CarSettings.Default;
 }

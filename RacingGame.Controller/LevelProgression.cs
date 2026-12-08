@@ -1,4 +1,5 @@
 using RacingGame.Controller.Persistence;
+using RacingGame.Model;
 
 namespace RacingGame.Controller;
 
@@ -11,17 +12,20 @@ internal sealed record ProgressWarning(string Message, string FileName);
 /// Tracks levels and player progress: availability, unlocks, best times, and saving.
 /// </summary>
 /// <remarks>
-/// No events here. Warnings are returned as <see cref="ProgressWarning"/> for
-/// <see cref="GameController"/> to raise.
+/// The rules are the model's: <see cref="PlayerProgress"/> decides what a finish earns and
+/// <see cref="LevelUnlocks"/> decides which levels are open. This class reads the files,
+/// keeps the level list for the menu and saves. No events here: warnings are returned as
+/// <see cref="ProgressWarning"/> for <see cref="GameController"/> to raise.
 /// </remarks>
 internal sealed class LevelProgression
 {
     private readonly LevelSlot[] _slots;
+    private readonly bool[] _available;
     private readonly ProgressRepository? _progressFile;
 
-    // Highest level earned. This is what gets saved; skip-unlocks past broken
+    // What the player has earned. This is what gets saved; skip-unlocks past broken
     // tracks are recomputed, not saved.
-    private int _highestEarnedLevel = SavedProgress.Fresh.HighestEarnedLevel;
+    private readonly PlayerProgress _progress;
     private bool _unsaved;
     private ProgressWarning? _loadWarning;
 
@@ -33,9 +37,17 @@ internal sealed class LevelProgression
     /// <param name="levelCount">Number of levels.</param>
     /// <param name="stepSeconds">Loop step length (for the tunneling check).</param>
     /// <param name="progressFile">Progress file, or null for memory only.</param>
-    public LevelProgression(string tracksFolder, int levelCount, double stepSeconds, string? progressFile)
+    /// <param name="car">The car that will drive the tracks (top speed and size for the track checks).</param>
+    public LevelProgression(
+        string tracksFolder, int levelCount, double stepSeconds, string? progressFile, CarSettings car)
     {
-        _slots = LoadLevels(tracksFolder, levelCount, stepSeconds);
+        _slots = LoadLevels(tracksFolder, levelCount, stepSeconds, car);
+
+        _available = new bool[_slots.Length];
+        for (int index = 0; index < _slots.Length; index++)
+        {
+            _available[index] = _slots[index].IsAvailable;
+        }
 
         if (progressFile is null)
         {
@@ -46,7 +58,8 @@ internal sealed class LevelProgression
             _progressFile = new ProgressRepository(progressFile, levelCount);
         }
 
-        LoadProgress();
+        _progress = LoadProgress();
+        RefreshSlots();
         Levels = BuildLevelList();
     }
 
@@ -76,16 +89,7 @@ internal sealed class LevelProgression
     /// <summary>Level that must be finished to unlock this one.</summary>
     public int LevelToFinishFirst(LevelSlot locked)
     {
-        // Skip unavailable levels.
-        for (int index = locked.Number - 2; index >= 0; index--)
-        {
-            if (_slots[index].IsAvailable)
-            {
-                return _slots[index].Number;
-            }
-        }
-
-        return locked.Number - 1;
+        return LevelUnlocks.LevelToFinishFirst(locked.Number, _available);
     }
 
     /// <summary>Updates best time and unlocks after a finish, then saves if changed.</summary>
@@ -95,38 +99,29 @@ internal sealed class LevelProgression
     /// </returns>
     public ProgressWarning? RecordFinish(LevelSlot level, double totalSeconds)
     {
-        if (level.BestTimeSeconds is null || totalSeconds < level.BestTimeSeconds)
+        // The model keeps the time if it is a new best and earns the next level.
+        if (_progress.RecordFinish(level.Number, totalSeconds))
         {
-            level.BestTimeSeconds = totalSeconds;
             _unsaved = true;
         }
 
-        // Unlock the next level (none after the last).
-        int earned = Math.Min(level.Number + 1, _slots.Length);
-        if (earned > _highestEarnedLevel)
-        {
-            _highestEarnedLevel = earned;
-            _unsaved = true;
-        }
-
-        ApplyUnlocks();
+        RefreshSlots();
         Levels = BuildLevelList();
         return Save();
     }
 
-    /// <summary>Loads saved progress. Problems are stored for <see cref="TakeLoadWarning"/>.</summary>
-    private void LoadProgress()
+    /// <summary>
+    /// Loads saved progress into the model's <see cref="PlayerProgress"/>. Problems are
+    /// stored for <see cref="TakeLoadWarning"/>.
+    /// </summary>
+    private PlayerProgress LoadProgress()
     {
+        SavedProgress saved = SavedProgress.Fresh;
+
         if (_progressFile is not null)
         {
             ProgressLoadResult loaded = _progressFile.Load();
-
-            _highestEarnedLevel = loaded.Progress.HighestEarnedLevel;
-            foreach (LevelSlot slot in _slots)
-            {
-                // Keep best times for missing tracks so the next save doesn't lose them.
-                slot.BestTimeSeconds = loaded.Progress.BestTimeFor(slot.Number);
-            }
+            saved = loaded.Progress;
 
             if (loaded.Outcome == ProgressLoadOutcome.Reset)
             {
@@ -154,7 +149,8 @@ internal sealed class LevelProgression
             }
         }
 
-        ApplyUnlocks();
+        // Best times for missing tracks are kept too, so the next save doesn't lose them.
+        return new PlayerProgress(_slots.Length, saved.HighestEarnedLevel, saved.BestTimes);
     }
 
     /// <summary>Saves if changed. On failure returns a warning and retries next finish.</summary>
@@ -165,18 +161,9 @@ internal sealed class LevelProgression
             return null;
         }
 
-        var bestTimes = new Dictionary<int, double>();
-        foreach (LevelSlot slot in _slots)
-        {
-            if (slot.BestTimeSeconds is double seconds)
-            {
-                bestTimes.Add(slot.Number, seconds);
-            }
-        }
-
         try
         {
-            _progressFile.Save(new SavedProgress(_highestEarnedLevel, bestTimes));
+            _progressFile.Save(new SavedProgress(_progress.HighestEarnedLevel, _progress.BestTimes));
             _unsaved = false;
             return null;
         }
@@ -188,28 +175,17 @@ internal sealed class LevelProgression
         }
     }
 
-    /// <summary>Sets locks from the highest earned level, skipping past unavailable ones.</summary>
-    private void ApplyUnlocks()
+    /// <summary>
+    /// Copies locks and best times from the model into the slots. The model's unlock rule
+    /// skips past unavailable levels.
+    /// </summary>
+    private void RefreshSlots()
     {
+        bool[] unlocked = LevelUnlocks.Compute(_progress.HighestEarnedLevel, _available);
         for (int index = 0; index < _slots.Length; index++)
         {
-            _slots[index].IsUnlocked = index < _highestEarnedLevel;
-        }
-
-        // Levels are 1-based.
-        UnlockFrom(_slots, _highestEarnedLevel - 1);
-    }
-
-    /// <summary>Unlocks a level, plus the next ones while they're unavailable.</summary>
-    private static void UnlockFrom(LevelSlot[] slots, int index)
-    {
-        for (; index < slots.Length; index++)
-        {
-            slots[index].IsUnlocked = true;
-            if (slots[index].IsAvailable)
-            {
-                return;
-            }
+            _slots[index].IsUnlocked = unlocked[index];
+            _slots[index].BestTimeSeconds = _progress.BestTimeFor(_slots[index].Number);
         }
     }
 
@@ -230,10 +206,15 @@ internal sealed class LevelProgression
     }
 
     /// <summary>Loads all track files. Bad ones mark the level unavailable.</summary>
-    private static LevelSlot[] LoadLevels(string tracksFolder, int levelCount, double stepSeconds)
+    private static LevelSlot[] LoadLevels(string tracksFolder, int levelCount, double stepSeconds, CarSettings car)
     {
-        // TODO (M5): use the car's real top speed.
-        var loader = new TrackLoader(new TrackLoaderOptions { StepSeconds = stepSeconds });
+        // The loader checks each track against the car that will drive it.
+        var loader = new TrackLoader(new TrackLoaderOptions
+        {
+            StepSeconds = stepSeconds,
+            MaxCarSpeed = car.MaxSpeed,
+            CarRadius = car.Radius,
+        });
         IReadOnlyList<TrackCatalogEntry> entries = TrackCatalog.LoadAll(tracksFolder, levelCount, loader);
 
         var slots = new LevelSlot[entries.Count];

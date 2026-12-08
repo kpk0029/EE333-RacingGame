@@ -1,4 +1,6 @@
 using RacingGame.Controller.Input;
+using RacingGame.Controller.Tracks;
+using RacingGame.Model;
 
 namespace RacingGame.Controller;
 
@@ -13,6 +15,12 @@ public sealed record RaceSnapshot
 
     /// <summary>Number of the loaded level, starting at 1.</summary>
     public required int LevelNumber { get; init; }
+
+    /// <summary>
+    /// The level's track, for drawing: grid, cell size, pixel size, background image. Every
+    /// snapshot of a level carries the same one, so a frame is always drawn on its own track.
+    /// </summary>
+    public required TrackDefinition Track { get; init; }
 
     /// <summary>Car centre, x.</summary>
     public double CarX { get; init; }

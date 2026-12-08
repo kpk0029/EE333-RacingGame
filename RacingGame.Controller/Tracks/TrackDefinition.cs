@@ -1,9 +1,15 @@
+using RacingGame.Model;
+
 namespace RacingGame.Controller.Tracks;
 
 /// <summary>
-/// A validated, immutable track. Only created by <see cref="Persistence.TrackLoader"/>.
+/// A validated, immutable track, as loaded from its file. Only created by
+/// <see cref="Persistence.TrackLoader"/>.
 /// </summary>
-/// <remarks>Placeholder for the model's Track. Pixel coords: x right, y down.</remarks>
+/// <remarks>
+/// This is what the view draws from (grid, cell size, background image). The race itself
+/// runs on the model's track, built from this one. Pixel coords: x right, y down.
+/// </remarks>
 public sealed class TrackDefinition
 {
     private readonly string[] _grid;
@@ -17,6 +23,7 @@ public sealed class TrackDefinition
         double timeLimitSeconds,
         CrashRule crashRule,
         string? backgroundImage,
+        string? backgroundImagePath,
         GridPosition startCell,
         double startHeadingDegrees,
         string[] grid,
@@ -29,6 +36,7 @@ public sealed class TrackDefinition
         TimeLimitSeconds = timeLimitSeconds;
         CrashRule = crashRule;
         BackgroundImage = backgroundImage;
+        BackgroundImagePath = backgroundImagePath;
         StartCell = startCell;
         StartHeadingDegrees = startHeadingDegrees;
 
@@ -38,6 +46,9 @@ public sealed class TrackDefinition
         Columns = _grid[0].Length;
         _startLine = startLine;
         _checkpoints = (IReadOnlyList<GridPosition>[])checkpoints.Clone();
+
+        // Last, because it reads the properties set above.
+        ModelTrack = ModelTrackFactory.Create(this);
     }
 
     /// <summary>The level's display name.</summary>
@@ -55,8 +66,14 @@ public sealed class TrackDefinition
     /// <summary>What a wall hit does on this track.</summary>
     public CrashRule CrashRule { get; }
 
-    /// <summary>Background image path (relative), or null to draw the grid.</summary>
+    /// <summary>Background image as named in the track file (relative), or null to draw the grid.</summary>
     public string? BackgroundImage { get; }
+
+    /// <summary>
+    /// Full path of the background image, ready to open. Null when the track has no image
+    /// or was not loaded from a folder.
+    /// </summary>
+    public string? BackgroundImagePath { get; }
 
     /// <summary>The cell the car starts in.</summary>
     public GridPosition StartCell { get; }
@@ -67,7 +84,8 @@ public sealed class TrackDefinition
     /// <summary>The starting heading in radians.</summary>
     public double StartHeadingRadians
     {
-        get { return StartHeadingDegrees * Math.PI / 180.0; }
+        // The factor is worked out first, so a huge heading cannot overflow on its way to radians.
+        get { return StartHeadingDegrees * (Math.PI / 180.0); }
     }
 
     /// <summary>The x of the centre of the start cell, in pixels.</summary>
@@ -100,6 +118,9 @@ public sealed class TrackDefinition
         get { return Rows * CellSize; }
     }
 
+    /// <summary>The same track in the form the model's race rules run on.</summary>
+    internal Track ModelTrack { get; }
+
     /// <summary>Raw grid rows, top first.</summary>
     public IReadOnlyList<string> GridRows { get; }
 
@@ -128,7 +149,7 @@ public sealed class TrackDefinition
         return _checkpoints[number - 1];
     }
 
-    /// <summary>Cell type. Out of bounds is a wall.</summary>
+    /// <summary>What the cell is, in the model's terms. Out of bounds is a wall.</summary>
     public TrackCell CellAt(int col, int row)
     {
         if (IsInside(col, row))
