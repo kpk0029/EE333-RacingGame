@@ -8,7 +8,7 @@ namespace RacingGame.Controller;
 // Main controller for the view. Owns game state, runs the fixed-step loop, reports events.
 public sealed class GameController : IGameController
 {
-    public const int LevelCount = 5;
+    public const int LevelCount = 3;
 
     public const double WallContactGapSeconds = 0.5;
 
