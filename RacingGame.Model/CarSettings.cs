@@ -9,13 +9,13 @@ public sealed record CarSettings
     public static CarSettings Default { get; } = new();
 
     /// <summary>Top forward speed (px/s). The track loader's tunneling check should use this.</summary>
-    public double MaxSpeed { get; init; } = 360.0;
+    public double MaxSpeed { get; init; } = 200.0;
 
     /// <summary>Top reverse speed (px/s, positive number).</summary>
     public double MaxReverseSpeed { get; init; } = 120.0;
 
     /// <summary>Forward acceleration at full throttle (px/s^2).</summary>
-    public double Acceleration { get; init; } = 220.0;
+    public double Acceleration { get; init; } = 150.0;
 
     /// <summary>Braking while moving forward at full brake (px/s^2).</summary>
     public double BrakeDeceleration { get; init; } = 420.0;
@@ -24,16 +24,16 @@ public sealed record CarSettings
     public double ReverseAcceleration { get; init; } = 160.0;
 
     /// <summary>Slow-down when neither throttle nor brake is held (px/s^2).</summary>
-    public double Drag { get; init; } = 120.0;
+    public double Drag { get; init; } = 160.0;
 
     /// <summary>Turn rate at full steering and full grip (rad/s).</summary>
-    public double MaxSteerRate { get; init; } = 2.6;
+    public double MaxSteerRate { get; init; } = 3.2;
 
     /// <summary>Speed (px/s) at which steering reaches full strength. Slower means less turning.</summary>
-    public double SteerFullSpeed { get; init; } = 90.0;
+    public double SteerFullSpeed { get; init; } = 50.0;
 
-    /// <summary>How much steering is lost at top speed, 0 to 1 (0.35 = 35% less).</summary>
-    public double HighSpeedSteerReduction { get; init; } = 0.35;
+    /// <summary>How much steering is lost at top speed, 0 to 1 (0.15 = 15% less).</summary>
+    public double HighSpeedSteerReduction { get; init; } = 0.15;
 
     /// <summary>Collision radius (px). The car is a circle for wall tests.</summary>
     public double Radius { get; init; } = 8.0;
