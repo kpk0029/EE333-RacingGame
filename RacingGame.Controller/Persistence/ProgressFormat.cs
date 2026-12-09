@@ -4,31 +4,15 @@ using System.Text.Json;
 
 namespace RacingGame.Controller.Persistence;
 
-/// <summary>
-/// Serializes and validates the progress file.
-/// </summary>
-/// <remarks>
-/// <code>
-/// {
-///   "version": 1,
-///   "highestEarnedLevel": 2,
-///   "bestTimes": {
-///     "1": 61.25
-///   }
-/// }
-/// </code>
-/// Strict JSON (no comments/trailing commas, unlike tracks). Unknown fields are ignored.
-/// </remarks>
+// Progress file JSON: version, highest level earned and best times. Strict JSON.
 internal static class ProgressFormat
 {
-    /// <summary>Current (and only supported) format version.</summary>
     public const int Version = 1;
 
     public const string VersionField = "version";
     public const string HighestEarnedField = "highestEarnedLevel";
     public const string BestTimesField = "bestTimes";
 
-    /// <summary>Serializes progress. Output is deterministic.</summary>
     public static string Write(SavedProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
@@ -52,10 +36,6 @@ internal static class ProgressFormat
         return Encoding.UTF8.GetString(buffer.ToArray()) + "\n";
     }
 
-    /// <summary>Parses and validates. Reports the first problem.</summary>
-    /// <param name="json">The text of the file.</param>
-    /// <param name="levelCount">How many levels the game has.</param>
-    /// <exception cref="ProgressFormatException">The text fails a check.</exception>
     public static SavedProgress Read(string json, int levelCount)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -221,7 +201,6 @@ internal static class ProgressFormat
         return (int)number;
     }
 
-    /// <summary>Strict positive integer check ("10" ok; "0", "01", "+1", "1.0" not).</summary>
     private static bool TryReadLevelNumber(string name, out int level)
     {
         level = 0;
@@ -244,7 +223,6 @@ internal static class ProgressFormat
     }
 }
 
-/// <summary>The text of a progress file failed a check.</summary>
 internal sealed class ProgressFormatException : Exception
 {
     public ProgressFormatException(string field, string reason, Exception? innerException = null)
@@ -254,11 +232,7 @@ internal sealed class ProgressFormatException : Exception
         Reason = reason;
     }
 
-    /// <summary>
-    /// Bad field. <c>json</c> = malformed, <c>file</c> = too large.
-    /// </summary>
     public string Field { get; }
 
-    /// <summary>What is wrong, as a sentence.</summary>
     public string Reason { get; }
 }

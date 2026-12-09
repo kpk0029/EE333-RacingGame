@@ -1,11 +1,6 @@
 namespace RacingGame.Controller.Input;
 
-/// <summary>
-/// Combines input sources (e.g. keyboard + joystick).
-/// </summary>
-/// <remarks>
-/// Throttle/brake use the max; steer uses whichever is furthest from center (first wins ties).
-/// </remarks>
+// Combines input sources.
 public sealed class CompositeInputSource : IInputSource
 {
     private readonly IInputSource[] _sources;
@@ -22,11 +17,9 @@ public sealed class CompositeInputSource : IInputSource
             }
         }
 
-        // Defensive copy.
         _sources = (IInputSource[])sources.Clone();
     }
 
-    /// <inheritdoc />
     public ControlInput Poll()
     {
         float throttle = 0f;

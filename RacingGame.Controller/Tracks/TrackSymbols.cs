@@ -2,7 +2,7 @@ using RacingGame.Model;
 
 namespace RacingGame.Controller.Tracks;
 
-/// <summary>The characters a track grid is drawn with.</summary>
+// Characters used in a track grid.
 internal static class TrackSymbols
 {
     public const char Wall = '#';
@@ -22,7 +22,6 @@ internal static class TrackSymbols
         return symbol == Wall || symbol == Road || symbol == StartLine || IsCheckpoint(symbol);
     }
 
-    /// <summary>1 to 9 for a checkpoint character, otherwise 0.</summary>
     public static int CheckpointNumber(char symbol)
     {
         if (IsCheckpoint(symbol))
@@ -35,7 +34,6 @@ internal static class TrackSymbols
         }
     }
 
-    /// <summary>What a grid character means to the model. A character that is none of the others counts as wall.</summary>
     public static TrackCell Classify(char symbol)
     {
         if (symbol == Road)

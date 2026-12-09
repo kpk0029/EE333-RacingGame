@@ -3,10 +3,7 @@ using RacingGame.Controller.Tracks;
 
 namespace RacingGame.Controller;
 
-/// <summary>
-/// Per-level state: track load result, lock and best time. Only <see cref="LevelProgression"/>
-/// changes lock/best time, copying them from the model's progress.
-/// </summary>
+// Per-level state: track load result, lock and best time.
 internal sealed class LevelSlot
 {
     public LevelSlot(TrackCatalogEntry entry)
@@ -39,16 +36,12 @@ internal sealed class LevelSlot
 
     public string Name { get; }
 
-    /// <summary>The level's track file, without its folder.</summary>
     public string FileName { get; }
 
-    /// <summary>Null when the track file is missing or failed a check.</summary>
     public TrackDefinition? Track { get; }
 
-    /// <summary>"file: field: reason" if the track failed, else null.</summary>
     public string? Problem { get; }
 
-    /// <summary>Loader warnings that have not been raised yet.</summary>
     public List<string> UnreportedWarnings { get; }
 
     public bool IsAvailable
@@ -56,7 +49,7 @@ internal sealed class LevelSlot
         get { return Track is not null; }
     }
 
-    // Never used for levels without a track.
+    // Only meaningful when a track is loaded.
     public int Laps
     {
         get

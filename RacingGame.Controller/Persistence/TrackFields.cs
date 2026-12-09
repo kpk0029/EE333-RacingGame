@@ -2,10 +2,7 @@ using System.Text.Json;
 
 namespace RacingGame.Controller.Persistence;
 
-/// <summary>
-/// Reads typed values out of a track file's JSON. Each method either returns a usable value or
-/// throws a <see cref="TrackValidationException"/> naming the field and what is wrong with it.
-/// </summary>
+// Typed reads from track JSON. Throws TrackValidationException on bad input.
 internal static class TrackFields
 {
     public static Dictionary<string, JsonElement> ReadFields(

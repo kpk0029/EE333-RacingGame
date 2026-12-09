@@ -3,27 +3,18 @@ using System.Text.Json;
 
 namespace RacingGame.Controller.Persistence;
 
-/// <summary>
-/// Shared JSON error wording for the track loader and progress reader.
-/// </summary>
+// JSON error wording shared by the track loader and progress reader.
 internal static class JsonText
 {
-    /// <summary>Field name for malformed JSON.</summary>
     public const string JsonField = "json";
 
-    /// <summary>Max characters of a value shown in a message.</summary>
     public const int LongestTextShown = 32;
 
-    /// <summary>
-    /// Message for when reading a string throws, e.g. a lone surrogate like <c>\uD800</c>
-    /// that Parse accepts but GetString rejects.
-    /// </summary>
     public static string UnreadableText(InvalidOperationException ex)
     {
         return "The text in the file could not be read. " + ex.Message;
     }
 
-    /// <summary>Plain-English value kind ("a list", "text", "a number").</summary>
     public static string Describe(JsonElement value)
     {
         switch (value.ValueKind)
@@ -46,13 +37,11 @@ internal static class JsonText
         }
     }
 
-    /// <summary>Raw value text, truncated.</summary>
     public static string Raw(JsonElement value)
     {
         return Shorten(value.GetRawText());
     }
 
-    /// <summary>Truncates to <see cref="LongestTextShown"/> characters.</summary>
     public static string Shorten(string text)
     {
         if (text.Length <= LongestTextShown)
@@ -65,7 +54,6 @@ internal static class JsonText
         }
     }
 
-    /// <summary>Culture-invariant number formatting.</summary>
     public static string Format(double number)
     {
         string format;

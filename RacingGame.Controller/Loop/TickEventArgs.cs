@@ -1,6 +1,6 @@
 namespace RacingGame.Controller.Loop;
 
-/// <summary>Data for <see cref="ITickSource.Tick"/>.</summary>
+// Elapsed real time since the previous tick.
 public sealed class TickEventArgs : EventArgs
 {
     public TickEventArgs(double elapsedSeconds)
@@ -8,6 +8,5 @@ public sealed class TickEventArgs : EventArgs
         ElapsedSeconds = elapsedSeconds;
     }
 
-    /// <summary>Real time that passed since the previous tick, in seconds.</summary>
     public double ElapsedSeconds { get; }
 }

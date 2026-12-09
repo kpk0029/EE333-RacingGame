@@ -2,11 +2,7 @@ using RacingGame.Model;
 
 namespace RacingGame.Controller.Tracks;
 
-/// <summary>Builds the model's track from a loaded track file.</summary>
-/// <remarks>
-/// The model does not tell checkpoints apart, so every numbered checkpoint becomes a plain
-/// checkpoint square. The background image stays with <see cref="TrackDefinition"/>.
-/// </remarks>
+// Builds the model's track from a loaded track file.
 internal static class ModelTrackFactory
 {
     public static Track Create(TrackDefinition track)

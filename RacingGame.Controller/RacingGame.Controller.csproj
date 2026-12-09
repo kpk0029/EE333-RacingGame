@@ -7,13 +7,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Lets the tests plug in scripted race rules (RaceRulesFactory) and hand in step results (ApplyStepResult). -->
+    <!-- Test access to internals. -->
     <InternalsVisibleTo Include="RacingGame.Tests" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Track files travel with the controller: they are copied next to any program that references it. -->
+    <!-- Track files copy next to any referencing program. -->
     <None Update="Tracks\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Background pictures too. -->
+    <None Update="Tracks\**\*.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Tracks\**\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -2,23 +2,11 @@ using System.Collections.ObjectModel;
 
 namespace RacingGame.Controller.Persistence;
 
-/// <summary>
-/// Saved progress: highest level earned and best times. Immutable.
-/// </summary>
-/// <remarks>
-/// This is what the progress file holds. While the game runs, progress lives in the model's
-/// PlayerProgress; this class carries it to and from the file.
-/// </remarks>
+// Progress file contents: highest level earned and best times.
 public sealed class SavedProgress
 {
     private readonly SortedDictionary<int, double> _bestTimes = new SortedDictionary<int, double>();
 
-    /// <param name="highestEarnedLevel">Highest level earned (&gt;= 1).</param>
-    /// <param name="bestTimes">Best time in seconds, keyed by level number.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="highestEarnedLevel"/> is below 1.</exception>
-    /// <exception cref="ArgumentException">
-    /// A best time isn't positive/finite, or is for a level past the highest earned.
-    /// </exception>
     public SavedProgress(int highestEarnedLevel, IReadOnlyDictionary<int, double> bestTimes)
     {
         ArgumentNullException.ThrowIfNull(bestTimes);
@@ -51,19 +39,12 @@ public sealed class SavedProgress
         BestTimes = new ReadOnlyDictionary<int, double>(_bestTimes);
     }
 
-    /// <summary>New player: only level 1 unlocked.</summary>
     public static SavedProgress Fresh { get; } = new SavedProgress(1, new Dictionary<int, double>());
 
-    /// <summary>
-    /// Highest level earned; levels 1..n are unlocked. Skip-unlocks past broken tracks
-    /// aren't saved.
-    /// </summary>
     public int HighestEarnedLevel { get; }
 
-    /// <summary>Best times by level number. Unfinished levels have no entry.</summary>
     public IReadOnlyDictionary<int, double> BestTimes { get; }
 
-    /// <summary>Best time for a level, or null.</summary>
     public double? BestTimeFor(int levelNumber)
     {
         if (_bestTimes.TryGetValue(levelNumber, out double seconds))
@@ -76,7 +57,6 @@ public sealed class SavedProgress
         }
     }
 
-    /// <summary>Serializes to progress file JSON.</summary>
     public string ToJson()
     {
         return ProgressFormat.Write(this);

@@ -2,40 +2,23 @@ using System.Text;
 
 namespace RacingGame.Controller.Persistence;
 
-/// <summary>Saves and loads player progress (best times, unlocks).</summary>
-/// <remarks>
-/// <para>Saves write to a temp file and then replace the real one, so a crash can't corrupt it.</para>
-/// <para>
-/// Load never throws for file problems. Invalid files are moved to <c>progress.json.bak</c>
-/// and progress resets. Unreadable files (locked, no permission) are left alone.
-/// </para>
-/// <para>Stateless.</para>
-/// </remarks>
+// Saves and loads progress. Writes a temp file, then replaces the real one.
 public sealed class ProgressRepository
 {
-    /// <summary>Progress file name.</summary>
     public const string DefaultFileName = "progress.json";
 
-    /// <summary>Folder name under app data.</summary>
     public const string AppFolderName = "RacingGame";
 
-    /// <summary>Suffix for a set-aside bad file.</summary>
     public const string BackupSuffix = ".bak";
 
-    /// <summary>Max file size to read (64 KiB; real files are a few hundred bytes).</summary>
     public const long MaxFileBytes = 64 * 1024;
 
-    /// <summary>Field name used when the problem is the file itself.</summary>
     public const string FileField = FileProblems.FileField;
 
     private const string TempSuffix = ".tmp";
 
     private readonly int _levelCount;
 
-    /// <param name="filePath">Progress file path (may not exist yet).</param>
-    /// <param name="levelCount">Number of levels.</param>
-    /// <exception cref="ArgumentException"><paramref name="filePath"/> is blank or not a file name.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="levelCount"/> is below 1.</exception>
     public ProgressRepository(string filePath, int levelCount)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -51,10 +34,6 @@ public sealed class ProgressRepository
         _levelCount = levelCount;
     }
 
-    /// <summary>
-    /// Default path: <c>RacingGame/progress.json</c> under <c>%APPDATA%</c> (Windows) or
-    /// <c>~/Library/Application Support</c> (Mac).
-    /// </summary>
     public static string DefaultFilePath
     {
         get
@@ -63,7 +42,7 @@ public sealed class ProgressRepository
                 Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify);
             if (string.IsNullOrWhiteSpace(appData))
             {
-                // No app data folder, fall back to the exe folder.
+                // No app data folder; use the executable's folder.
                 appData = AppContext.BaseDirectory;
             }
 
@@ -71,13 +50,10 @@ public sealed class ProgressRepository
         }
     }
 
-    /// <summary>Full path.</summary>
     public string FilePath { get; }
 
-    /// <summary>File name only, for messages.</summary>
     public string FileName { get; }
 
-    /// <summary>Backup path for a bad file (only the latest is kept).</summary>
     public string BackupPath
     {
         get { return FilePath + BackupSuffix; }
@@ -88,13 +64,9 @@ public sealed class ProgressRepository
         get { return FilePath + TempSuffix; }
     }
 
-    /// <summary>
-    /// Loads progress. Doesn't throw for file problems: missing = new player, invalid = set
-    /// aside, unreadable = left alone. Check the result.
-    /// </summary>
     public ProgressLoadResult Load()
     {
-        // A directory with this name counts as no file.
+        // Treat a directory of this name as no file.
         if (!File.Exists(FilePath))
         {
             return new ProgressLoadResult(SavedProgress.Fresh, ProgressLoadOutcome.NoFile);
@@ -113,7 +85,7 @@ public sealed class ProgressRepository
         }
         catch (ProgressFormatException ex)
         {
-            // Invalid contents; file is closed now so it can be moved.
+            // Invalid contents. File closed, so it can be moved.
             string? backupFileName = null;
             if (TrySetAside())
             {
@@ -128,8 +100,8 @@ public sealed class ProgressRepository
         }
         catch (Exception ex) when (FileProblems.IsFileProblem(ex))
         {
-            // Couldn't read it, but it might be fine (e.g. temporarily locked). Don't move it,
-            // and the caller shouldn't save over it.
+            // Could not read it, but it may be fine (temporarily locked). Leave it;
+            // do not save over it.
             return new ProgressLoadResult(SavedProgress.Fresh, ProgressLoadOutcome.Unreadable)
             {
                 Problem = $"{FileName}: {FileField}: The file could not be read. {FileProblems.Describe(ex, FilePath)}",
@@ -137,14 +109,11 @@ public sealed class ProgressRepository
         }
     }
 
-    /// <summary>Writes the progress file, creating the folder if needed.</summary>
-    /// <exception cref="ArgumentException">Progress references a level that doesn't exist.</exception>
-    /// <exception cref="ProgressSaveException">Write failed; existing file is unchanged.</exception>
     public void Save(SavedProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
 
-        // Best times can't go past the highest level, so this covers them too.
+        // Best times cannot pass the highest level, so this check covers them too.
         if (progress.HighestEarnedLevel > _levelCount)
         {
             throw new ArgumentException(
@@ -180,9 +149,6 @@ public sealed class ProgressRepository
         }
     }
 
-    /// <summary>File text, or null if it was deleted before opening.</summary>
-    /// <exception cref="ProgressFormatException">File is too large.</exception>
-    /// <exception cref="IOException">Couldn't open or read the file.</exception>
     private string? ReadText()
     {
         try
@@ -225,7 +191,7 @@ public sealed class ProgressRepository
         }
         catch (Exception ex) when (FileProblems.IsFileProblem(ex))
         {
-            // Leftover temp file is fine, next save overwrites it.
+            // A leftover temp file is fine; the next save overwrites it.
         }
     }
 }

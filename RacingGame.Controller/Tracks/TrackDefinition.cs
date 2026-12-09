@@ -2,14 +2,7 @@ using RacingGame.Model;
 
 namespace RacingGame.Controller.Tracks;
 
-/// <summary>
-/// A validated, immutable track, as loaded from its file. Only created by
-/// <see cref="Persistence.TrackLoader"/>.
-/// </summary>
-/// <remarks>
-/// This is what the view draws from (grid, cell size, background image). The race itself
-/// runs on the model's track, built from this one. Pixel coords: x right, y down.
-/// </remarks>
+// Validated, immutable track loaded from a file.
 public sealed class TrackDefinition
 {
     private readonly string[] _grid;
@@ -51,93 +44,68 @@ public sealed class TrackDefinition
         ModelTrack = ModelTrackFactory.Create(this);
     }
 
-    /// <summary>The level's display name.</summary>
     public string Name { get; }
 
-    /// <summary>The side of one square grid cell, in pixels.</summary>
     public double CellSize { get; }
 
-    /// <summary>How many laps finish the race.</summary>
     public int Laps { get; }
 
-    /// <summary>The time limit for the whole race, in seconds.</summary>
     public double TimeLimitSeconds { get; }
 
-    /// <summary>What a wall hit does on this track.</summary>
     public CrashRule CrashRule { get; }
 
-    /// <summary>Background image as named in the track file (relative), or null to draw the grid.</summary>
     public string? BackgroundImage { get; }
 
-    /// <summary>
-    /// Full path of the background image, ready to open. Null when the track has no image
-    /// or was not loaded from a folder.
-    /// </summary>
     public string? BackgroundImagePath { get; }
 
-    /// <summary>The cell the car starts in.</summary>
     public GridPosition StartCell { get; }
 
-    /// <summary>Start heading in degrees (as in the file).</summary>
     public double StartHeadingDegrees { get; }
 
-    /// <summary>The starting heading in radians.</summary>
     public double StartHeadingRadians
     {
-        // The factor is worked out first, so a huge heading cannot overflow on its way to radians.
+        // Work out the factor first, so a huge heading cannot overflow on its way to radians.
         get { return StartHeadingDegrees * (Math.PI / 180.0); }
     }
 
-    /// <summary>The x of the centre of the start cell, in pixels.</summary>
     public double StartX
     {
         get { return (StartCell.Col + 0.5) * CellSize; }
     }
 
-    /// <summary>The y of the centre of the start cell, in pixels.</summary>
     public double StartY
     {
         get { return (StartCell.Row + 0.5) * CellSize; }
     }
 
-    /// <summary>The number of cells across.</summary>
     public int Columns { get; }
 
-    /// <summary>The number of cells down.</summary>
     public int Rows { get; }
 
-    /// <summary>The track's width in pixels.</summary>
     public double Width
     {
         get { return Columns * CellSize; }
     }
 
-    /// <summary>The track's height in pixels.</summary>
     public double Height
     {
         get { return Rows * CellSize; }
     }
 
-    /// <summary>The same track in the form the model's race rules run on.</summary>
     internal Track ModelTrack { get; }
 
-    /// <summary>Raw grid rows, top first.</summary>
     public IReadOnlyList<string> GridRows { get; }
 
-    /// <summary>The cells of the start/finish line, in reading order.</summary>
     public IReadOnlyList<GridPosition> StartLineCells
     {
         get { return _startLine; }
     }
 
-    /// <summary>How many checkpoints a lap has. Always at least 1.</summary>
     public int CheckpointCount
     {
         get { return _checkpoints.Length; }
     }
 
-    /// <summary>The cells of one checkpoint, in reading order.</summary>
-    /// <param name="number">The checkpoint number, from 1 to <see cref="CheckpointCount"/>.</param>
     public IReadOnlyList<GridPosition> CheckpointCells(int number)
     {
         if (number < 1 || number > _checkpoints.Length)
@@ -149,7 +117,6 @@ public sealed class TrackDefinition
         return _checkpoints[number - 1];
     }
 
-    /// <summary>What the cell is, in the model's terms. Out of bounds is a wall.</summary>
     public TrackCell CellAt(int col, int row)
     {
         if (IsInside(col, row))
@@ -162,7 +129,6 @@ public sealed class TrackDefinition
         }
     }
 
-    /// <summary>Checkpoint number (1-9), or 0.</summary>
     public int CheckpointAt(int col, int row)
     {
         if (IsInside(col, row))
@@ -175,7 +141,6 @@ public sealed class TrackDefinition
         }
     }
 
-    /// <summary>True when the cell is a wall or lies outside the grid.</summary>
     public bool IsWall(int col, int row)
     {
         return CellAt(col, row) == TrackCell.Wall;

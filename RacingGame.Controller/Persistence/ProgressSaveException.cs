@@ -1,9 +1,8 @@
 namespace RacingGame.Controller.Persistence;
 
-/// <summary>The progress file could not be written. The progress file already on disk, if any, is unchanged.</summary>
+// Progress file could not be written; the old file is unchanged.
 public sealed class ProgressSaveException : Exception
 {
-    /// <summary>Creates the exception. The message reads "file: reason".</summary>
     public ProgressSaveException(string fileName, string reason, Exception? innerException = null)
         : base($"{fileName}: {reason}", innerException)
     {
@@ -11,9 +10,7 @@ public sealed class ProgressSaveException : Exception
         Reason = reason;
     }
 
-    /// <summary>The file name without its folder, for example <c>progress.json</c>.</summary>
     public string FileName { get; }
 
-    /// <summary>What went wrong, as a sentence.</summary>
     public string Reason { get; }
 }

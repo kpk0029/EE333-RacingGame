@@ -2,7 +2,7 @@ using RacingGame.Model;
 
 namespace RacingGame.Controller;
 
-/// <summary>The model's <see cref="Race"/> behind <see cref="IRaceRules"/>.</summary>
+// The model's Race behind IRaceRules.
 internal sealed class ModelRaceRules : IRaceRules
 {
     private readonly Race _race;

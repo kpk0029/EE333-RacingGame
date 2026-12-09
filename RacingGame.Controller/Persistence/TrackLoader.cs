@@ -4,32 +4,13 @@ using RacingGame.Controller.Tracks;
 
 namespace RacingGame.Controller.Persistence;
 
-/// <summary>
-/// Loads and validates a track file. Throws a <see cref="TrackValidationException"/> for the
-/// first problem found (file, field, reason).
-/// </summary>
-/// <remarks>
-/// The checks, in order:
-/// <list type="number">
-/// <item>File exists, isn't too big, is valid JSON.</item>
-/// <item>Required fields present: cell size &gt; 0, laps &gt;= 1, time limit &gt; 0.</item>
-/// <item>Grid is rectangular with legal characters only, and not too large to measure in pixels.</item>
-/// <item>One straight start/finish line; start cell in bounds and not a wall.</item>
-/// <item>Checkpoints numbered 1..n, each a straight line.</item>
-/// <item>Finish line and checkpoints reachable from the start.</item>
-/// <item>Finish line and checkpoints span the road (can't drive around them).</item>
-/// <item>No tunneling: max distance per step &lt; one cell.</item>
-/// <item>Missing background image is only a warning.</item>
-/// <item>The car fits at the start without touching a wall.</item>
-/// </list>
-/// Stateless.
-/// </remarks>
+// Loads and validates track files. Throws TrackValidationException on the first problem.
+// Checks run in this order: file and JSON, required fields, grid shape and size, start
+// line, start cell, checkpoints, reachability, lines across the road, tunneling, car fit.
 public sealed class TrackLoader
 {
-    /// <summary>Field name used when the problem is the file itself.</summary>
     public const string FileField = FileProblems.FileField;
 
-    /// <summary>Field name used when the JSON is malformed.</summary>
     public const string JsonField = JsonText.JsonField;
 
     private const string NameField = "name";
@@ -51,7 +32,7 @@ public sealed class TrackLoader
 
     private static readonly string[] StartFields = { StartColField, StartRowField, StartHeadingField };
 
-    // Invalid on any OS, so paths behave the same on Mac and Windows.
+    // Invalid on any OS, so relative paths behave the same on Mac and Windows.
     private const string ForbiddenPathCharacters = "<>:\"|?*";
 
     // Hand-written files, so allow comments and trailing commas.
@@ -63,9 +44,6 @@ public sealed class TrackLoader
 
     private readonly TrackLoaderOptions _options;
 
-    /// <summary>Creates a loader.</summary>
-    /// <param name="options">Car top speed and radius, step length, max file size. Null for defaults.</param>
-    /// <exception cref="ArgumentOutOfRangeException">An option isn't positive and finite.</exception>
     public TrackLoader(TrackLoaderOptions? options = null)
     {
         if (options is null)
@@ -102,10 +80,6 @@ public sealed class TrackLoader
         }
     }
 
-    /// <summary>Reads and validates a track file.</summary>
-    /// <param name="path">Track file. Background image is resolved relative to it.</param>
-    /// <exception cref="ArgumentException"><paramref name="path"/> is null or blank.</exception>
-    /// <exception cref="TrackValidationException">The file is missing, unreadable or fails a rule.</exception>
     public TrackLoadResult Load(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -147,11 +121,6 @@ public sealed class TrackLoader
         return Parse(json, fileName, folder);
     }
 
-    /// <summary>Validates track JSON that is already in memory.</summary>
-    /// <param name="json">Track file contents.</param>
-    /// <param name="fileName">Name used in error messages.</param>
-    /// <param name="baseDirectory">Folder for the background image, or null to skip that check.</param>
-    /// <exception cref="TrackValidationException">The text fails a rule.</exception>
     public TrackLoadResult Parse(string json, string fileName, string? baseDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -225,7 +194,7 @@ public sealed class TrackLoader
         CheckLinesCrossTheRoad(grid, startLine, checkpoints, fileName);
         CheckNoTunneling(cellSize, fileName);
 
-        // Missing image is just a warning; the view falls back to drawing the grid.
+        // Missing image only warns; draw the grid.
         string? backgroundPath = null;
         if (background is not null && baseDirectory is not null)
         {
@@ -257,8 +226,8 @@ public sealed class TrackLoader
         }
         catch (ArgumentException ex)
         {
-            // The checks above cover everything the model's track asks for today. This is
-            // for a rule added to the model later: the level is refused, the game still opens.
+            // These checks cover what the model asks for today. Catch a rule added later:
+            // refuse the level, keep the game open.
             throw new TrackValidationException(
                 fileName, FileField, "The race model cannot use this track. " + ex.Message, ex);
         }
@@ -267,7 +236,6 @@ public sealed class TrackLoader
         return new TrackLoadResult(track, warnings.AsReadOnly());
     }
 
-    /// <summary>Check 3, second part: the whole track's size in pixels is still an ordinary number.</summary>
     private static void CheckTrackSize(string[] grid, double cellSize, string fileName)
     {
         double width = grid[0].Length * cellSize;
@@ -281,7 +249,6 @@ public sealed class TrackLoader
         }
     }
 
-    /// <summary>Check 3: rows are equal length and characters are legal.</summary>
     private static void CheckGridShape(string[] grid, string fileName)
     {
         int columns = grid[0].Length;
@@ -310,7 +277,6 @@ public sealed class TrackLoader
         }
     }
 
-    /// <summary>Check 4a: start/finish line exists and is straight.</summary>
     private static List<GridPosition> FindStartLine(string[] grid, string fileName)
     {
         List<GridPosition> startLine = CellsMarked(grid, TrackSymbols.StartLine);
@@ -332,7 +298,6 @@ public sealed class TrackLoader
         return startLine;
     }
 
-    /// <summary>Check 4b: start cell is in bounds and not a wall.</summary>
     private static void CheckStartCell(string[] grid, GridPosition startCell, string fileName)
     {
         int rows = grid.Length;
@@ -360,8 +325,6 @@ public sealed class TrackLoader
         }
     }
 
-    /// <summary>Check 5: checkpoints are 1..n with no gaps, each straight.</summary>
-    /// <returns>Cells per checkpoint (index 0 = checkpoint 1).</returns>
     private static IReadOnlyList<GridPosition>[] FindCheckpoints(string[] grid, string fileName)
     {
         var found = new List<IReadOnlyList<GridPosition>>();
@@ -408,7 +371,6 @@ public sealed class TrackLoader
         return found.GetRange(0, highest).ToArray();
     }
 
-    /// <summary>Check 6: finish line and checkpoints are reachable from the start.</summary>
     private static void CheckReachable(
         string[] grid,
         GridPosition startCell,
@@ -443,7 +405,6 @@ public sealed class TrackLoader
         }
     }
 
-    /// <summary>Check 7: finish line and checkpoints span the road.</summary>
     private static void CheckLinesCrossTheRoad(
         string[] grid, List<GridPosition> startLine, IReadOnlyList<GridPosition>[] checkpoints, string fileName)
     {
@@ -454,14 +415,6 @@ public sealed class TrackLoader
         }
     }
 
-    /// <summary>
-    /// Walks the ring of cells around a line. If one run of road touches opposite sides of
-    /// the line, the car can drive around it.
-    /// </summary>
-    /// <remarks>
-    /// Corner-of-a-wide-road and dead-end cases are allowed. Limitation: only checks adjacent
-    /// cells, so a gap behind an isolated wall block isn't caught.
-    /// </remarks>
     private static void CheckCrossesTheRoad(
         string[] grid, IReadOnlyList<GridPosition> line, string name, string fileName)
     {
@@ -566,7 +519,7 @@ public sealed class TrackLoader
 
         if (runs.Count == 1)
         {
-            // Only one run touching two adjacent sides: line is in a corner, that's fine.
+            // One run touching two adjacent sides means the line is in a corner; that is fine.
             (GridPosition cell, int side) = runs[0][0];
             int aroundTheCorner = runs[0].FindIndex(other => other.Side != side);
             if (aroundTheCorner >= 0)
@@ -586,7 +539,6 @@ public sealed class TrackLoader
             + "A line must reach across the road from wall to wall.");
     }
 
-    /// <summary>In bounds and not a wall (line cells count as road).</summary>
     private static bool IsRoad(string[] grid, GridPosition cell)
     {
         return cell.Row >= 0 && cell.Row < grid.Length
@@ -594,7 +546,6 @@ public sealed class TrackLoader
             && grid[cell.Row][cell.Col] != TrackSymbols.Wall;
     }
 
-    /// <summary>Check 8: car moves less than one cell per step at top speed.</summary>
     private void CheckNoTunneling(double cellSize, string fileName)
     {
         double stepDistance = _options.MaxCarSpeed * _options.StepSeconds;
@@ -608,10 +559,6 @@ public sealed class TrackLoader
         }
     }
 
-    /// <summary>
-    /// Check 10: the car, a circle in the middle of the start cell, touches no wall. The
-    /// model's race refuses to start otherwise.
-    /// </summary>
     private void CheckCarFitsAtStart(TrackDefinition track, string fileName)
     {
         if (track.ModelTrack.CircleHitsWall(track.StartX, track.StartY, _options.CarRadius))
@@ -727,7 +674,6 @@ public sealed class TrackLoader
         return rows.ToArray();
     }
 
-    /// <summary>All cells with this character, in reading order.</summary>
     private static List<GridPosition> CellsMarked(string[] grid, char symbol)
     {
         var cells = new List<GridPosition>();
@@ -745,7 +691,6 @@ public sealed class TrackLoader
         return cells;
     }
 
-    /// <summary>True if the cells form one contiguous row or column.</summary>
     private static bool IsStraightUnbrokenLine(IReadOnlyList<GridPosition> cells)
     {
         return FirstCellOffLineIndex(cells) < 0;
@@ -786,7 +731,6 @@ public sealed class TrackLoader
         return -1;
     }
 
-    /// <summary>Flood fill (4-way) from the start cell.</summary>
     private static bool[,] FloodFromStart(string[] grid, GridPosition start)
     {
         int rows = grid.Length;
@@ -820,10 +764,6 @@ public sealed class TrackLoader
         }
     }
 
-    /// <summary>
-    /// Allows relative paths like "images/track1.png". Rejects rooted paths, drive letters
-    /// and "..". Same rule on every OS.
-    /// </summary>
     private static bool IsPlainRelativePath(string path)
     {
         foreach (string segment in path.Split('/', '\\'))
@@ -845,7 +785,6 @@ public sealed class TrackLoader
         return true;
     }
 
-    /// <summary>Full path if it resolves, otherwise the original.</summary>
     private static string FullPathOf(string path)
     {
         try
