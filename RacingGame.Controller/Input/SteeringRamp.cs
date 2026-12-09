@@ -3,7 +3,7 @@ namespace RacingGame.Controller.Input;
 // Rate-limits steering so A/D ramps instead of snapping to full lock.
 public sealed class SteeringRamp
 {
-    public const float DefaultRatePerSecond = 5f;
+    public const float DefaultRatePerSecond = 3f;
 
     public SteeringRamp(float ratePerSecond = DefaultRatePerSecond)
     {

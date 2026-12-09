@@ -27,7 +27,7 @@ public sealed record CarSettings
     public double Drag { get; init; } = 160.0;
 
     /// <summary>Turn rate at full steering and full grip (rad/s).</summary>
-    public double MaxSteerRate { get; init; } = 3.2;
+    public double MaxSteerRate { get; init; } = 2.8;
 
     /// <summary>Speed (px/s) at which steering reaches full strength. Slower means less turning.</summary>
     public double SteerFullSpeed { get; init; } = 50.0;
