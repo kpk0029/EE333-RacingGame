@@ -2,7 +2,7 @@
   "name": "Level 1 - Sunny Meadow Oval",
   "cellSize": 12,
   "laps": 3,
-  "timeLimitSeconds": 75,
+  "timeLimitSeconds": 100,
   "crashPolicy": "StopAtWall",
   "background": "level1.jpg",
   "start": { "col": 61, "row": 49, "headingDegrees": 180 },

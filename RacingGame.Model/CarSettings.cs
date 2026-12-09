@@ -9,13 +9,13 @@ public sealed record CarSettings
     public static CarSettings Default { get; } = new();
 
     /// <summary>Top forward speed (px/s). The track loader's tunneling check should use this.</summary>
-    public double MaxSpeed { get; init; } = 200.0;
+    public double MaxSpeed { get; init; } = 150.0;
 
     /// <summary>Top reverse speed (px/s, positive number).</summary>
     public double MaxReverseSpeed { get; init; } = 120.0;
 
     /// <summary>Forward acceleration at full throttle (px/s^2).</summary>
-    public double Acceleration { get; init; } = 150.0;
+    public double Acceleration { get; init; } = 120.0;
 
     /// <summary>Braking while moving forward at full brake (px/s^2).</summary>
     public double BrakeDeceleration { get; init; } = 420.0;
